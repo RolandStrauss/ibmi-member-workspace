@@ -111,6 +111,36 @@ describe("extension manifest", () => {
     }
   });
 
+  it("places each submenu at most once per menu, with a copy for each other tree", () => {
+    const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as {
+      contributes: {
+        submenus: Array<{ id: string; label: string }>;
+        menus: Record<string, Array<{ submenu?: string }>>;
+      };
+    };
+    const { submenus, menus } = manifest.contributes;
+    const declared = new Set(submenus.map((menu) => menu.id));
+    // VS Code drops a second placement of the same submenu in one menu, and warns about it.
+    for (const [menu, items] of Object.entries(menus)) {
+      const placed = items.flatMap((item) => (item.submenu ? [item.submenu] : []));
+      assert.deepEqual(placed, [...new Set(placed)], menu);
+      for (const submenu of placed) {
+        assert.ok(declared.has(submenu), `${submenu} in ${menu}`);
+      }
+    }
+    const id = (name: string) => `ibmi-member-workspace.${name}`;
+    const label = (name: string) => submenus.find((menu) => menu.id === id(name))?.label;
+    for (const [original, copy] of [
+      ["bobInvestigate", "bobInvestigateObjectBrowser"],
+      ["agentsInvestigate", "agentsInvestigateObjectBrowser"],
+      ["research", "researchObjectBrowser"],
+      ["research", "researchFoundMember"],
+    ]) {
+      assert.equal(label(copy), label(original), copy);
+      assert.deepEqual(menus[id(copy)], menus[id(original)], copy);
+    }
+  });
+
   it("shows the Bob commands only in IBM Bob", () => {
     const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as {
       contributes: {
@@ -120,6 +150,7 @@ describe("extension manifest", () => {
     };
     const { menus } = manifest.contributes;
     const investigateMenu = "ibmi-member-workspace.bobInvestigate";
+    const investigateMenus = [investigateMenu, "ibmi-member-workspace.bobInvestigateObjectBrowser"];
     const investigate = (menus[investigateMenu] ?? []).map((item) => item.command);
     assert.deepEqual(investigate, [
       "ibmi-member-workspace.bob.analyzeRelationships",
@@ -136,19 +167,19 @@ describe("extension manifest", () => {
       const palette = menus.commandPalette.find((item) => item.command === command);
       assert.equal(palette?.when, notInPalette.includes(command) ? "false" : "ibmi-member-workspace:isBobIde", command);
       for (const [menu, items] of Object.entries(menus)) {
-        if (menu !== "commandPalette" && menu !== investigateMenu) {
-          // Outside the palette and the submenu, only the Bob view's own menus hold Bob commands.
+        if (menu !== "commandPalette" && !investigateMenus.includes(menu)) {
+          // Outside the palette and the submenus, only the Bob view's own menus hold Bob commands.
           const elsewhere = items.filter((item) => item.command === command && !inBobView.test(item.when ?? ""));
           assert.deepEqual(elsewhere, [], `${command} in ${menu}`);
         }
       }
     }
-    // The submenu, and everything in it, shows only in Bob.
+    // The submenu (and its Object Browser copy), and everything in them, show only in Bob.
     const placements = Object.entries(menus).flatMap(([menu, items]) =>
-      items.filter((item) => item.submenu === investigateMenu).map((item) => ({ menu, ...item }))
+      items.filter((item) => investigateMenus.includes(item.submenu ?? "")).map((item) => ({ menu, ...item }))
     );
     assert.deepEqual(placements.map((item) => item.menu).sort(), ["editor/context", "explorer/context", "view/item/context", "view/item/context"]);
-    for (const item of [...placements, ...menus[investigateMenu]]) {
+    for (const item of [...placements, ...investigateMenus.flatMap((menu) => menus[menu])]) {
       assert.match(item.when ?? "", /(^|&& )ibmi-member-workspace:isBobIde( &&|$)/, JSON.stringify(item));
     }
     const properties = manifest.contributes as unknown as {
@@ -331,14 +362,16 @@ describe("extension manifest", () => {
     assert.equal(palette(command("compareWithActive")), "false");
 
     // Research on IBM i: one submenu wherever a member is, and its commands in the palette while connected.
+    // Each tree has its own copy of the submenu, since VS Code places a submenu only once per menu.
     const research = command("research");
+    const researchMenus = [research, command("researchObjectBrowser"), command("researchFoundMember")];
     assert.ok(submenus.some((menu) => menu.id === research));
     assert.equal(items.find((item) => item.submenu === research)?.when, anyCheckout);
-    const researchPlacements = tree.filter((item) => item.submenu === research).map((item) => item.when ?? "");
+    const researchPlacements = tree.filter((item) => researchMenus.includes(item.submenu ?? "")).map((item) => item.when ?? "");
     assert.ok(researchPlacements.some((when) => when.includes("checkoutView")));
     assert.ok(researchPlacements.some((when) => when.includes("findMemberView") && when.includes("foundMember")));
     assert.ok(researchPlacements.some((when) => when.includes("objectBrowser")));
-    for (const item of menus[research]) {
+    for (const item of researchMenus.flatMap((menu) => menus[menu])) {
       assert.ok(item.command?.startsWith(command("research.")), item.command);
       assert.equal(palette(item.command!), "code-for-ibmi:connected", item.command);
     }
