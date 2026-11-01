@@ -1,5 +1,9 @@
 # Change Log
 
+## 1.8.14 - 2026-11-01
+
+- **Menus that went missing are back.** Right-click a member in Code for IBM i's Object Browser for **Investigate with AI** (and **Bob, Investigate** in IBM Bob), which VS Code had been leaving out. **Research on IBM i** now shows in Checked Out Members and Find Member as well as the Object Browser. VS Code accepts a submenu only once per right-click menu, dropped the extra ones, and listed warnings ("submenu was already contributed to the view/item/context menu") on the extension's page; those warnings are gone.
+
 ## 1.8.13 - 2026-10-11
 
 - **Compile on IBM i, with the errors on your local file.** **Compile on IBM i…** (`Ctrl+Shift+Alt+B`, `Cmd+Shift+Alt+B` on macOS; the IBM i Member submenu, Checked Out Members, the Command Palette) offers to upload local changes first, runs one of Code for IBM i's member actions on the member's copy on the IBM i, then reads the compile's events file (EVFEVENT) and shows its errors, warnings and information on the local file in the Problems view, as **IBM i compile** messages. The notification sums it up and offers **Show Problems**, **Show Compile Listing** (the newest spooled file named after the member, as a read-only document) and **Show Job Log**. Messages in a checked-out copybook land on that copybook. **Run Action** keeps its meaning: Code for IBM i's local actions. See **Compile on IBM i** in the README.
